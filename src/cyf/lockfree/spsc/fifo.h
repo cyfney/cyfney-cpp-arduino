@@ -4,13 +4,11 @@
 #define CYF_LOCKFREE_SPSC_FIFO_H_
 
 #if defined(__AVR__)
-#include <assert.h>
 #include <stddef.h>
 #include <stdint.h>
 #include <string.h>
 #else
 #include <atomic>
-#include <cassert>
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
@@ -36,14 +34,10 @@ class FifoCore {
 #endif
 
  public:
-  constexpr explicit FifoCore(T* buffer, FifoIndex buffer_size) noexcept
-      : buffer_(buffer), max_size_(buffer_size - 1) {
-#if defined(__cplusplus) && __cplusplus >= 202002L
-    assert(buffer != nullptr);
-    assert(buffer_size >= 2);
-    assert((buffer_size & (buffer_size - 1)) == 0);  // buffer_size must be a power of two
-#endif
-  }
+  // Preconditions (caller's responsibility, no runtime checks): buffer is
+  // non-null, buffer_size >= 2 and a power of two. Fifo<T, N> enforces the
+  // size rules at compile time.
+  constexpr explicit FifoCore(T* buffer, FifoIndex buffer_size) noexcept : buffer_(buffer), max_size_(buffer_size - 1) {}
 
   bool Push(const T& data) noexcept { return 1 == Push(&data, 1); }
 
@@ -110,6 +104,11 @@ class FifoCore {
   // keeps available >= 0, so it is safe against concurrent producer Push.
   void DiscardAll() noexcept { WriteOnce(out_, ReadOnce(in_)); }
 
+  // Drops exactly one item. MUST be called from the consumer task (the only
+  // writer of out_), same rule as DiscardAll. Precondition: !empty() (caller's
+  // responsibility; no runtime check to keep the binary small).
+  void DiscardOne() noexcept { WriteOnce(out_, static_cast<FifoIndex>(out_ + 1)); }
+
   // Hands every item not yet consumed to f, then drops them all. Consumer-side
   // only, same rule as DiscardAll. The element count is snapshotted up front, so
   // a producer filling the FIFO while f runs is not affected. Returns the number
@@ -131,6 +130,25 @@ class FifoCore {
   T& front() noexcept { return buffer_[out_ & max_size_]; }
 
   const T& front() const noexcept { return buffer_[out_ & max_size_]; }
+
+  // Most recently pushed element (freshest sample; a subsequent Pop would
+  // deliver it last). Valid when !empty(): the producer published the slot
+  // with the release store on in_. Does not touch out_, so an observer may
+  // peek too, but the producer owns the slot and can overwrite it once the
+  // FIFO wraps; copy the value instead of holding the reference. Typical use:
+  // copy back(), then DiscardAll() to grab the newest sample next time.
+  const T& back() const noexcept { return buffer_[(ReadOnce(in_) - 1) & max_size_]; }
+
+  // Number of elements available to the consumer. Consumer-side only: out_ is
+  // read plainly and only the consumer writes it, so calling this from another
+  // thread would race with Pop/Discard*/ConsumeAll.
+  FifoIndex size() const noexcept { return static_cast<FifoIndex>(ReadOnce(in_) - out_); }
+
+  // Consumer-side indexed read WITHOUT consuming: the element stays in the
+  // FIFO until Pop/ConsumeAll/DiscardAll removes it. i must be < size().
+  // Safe because the producer published these slots with the release store
+  // on in_, and out_ is only ever written by the consumer.
+  const T& operator[](FifoIndex i) const noexcept { return buffer_[(out_ + i) & max_size_]; }
 
   bool empty() const noexcept { return ReadOnce(in_) == out_; }
 
