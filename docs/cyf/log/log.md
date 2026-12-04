@@ -144,7 +144,7 @@ void setup() {
 
 ### `set_format_buffer_size(size_t size)`
 
-Sets the size (bytes) of the internal formatting buffer. Defaults: **256** on AVR, **512** elsewhere. Must be `> 0`. Longer messages are truncated and the trailing character is replaced by `\n`. Each `Log()` call allocates this buffer on the stack, so keep it comfortably below your stack headroom.
+Sets the size (bytes) of the internal formatting buffer. Defaults: **256** on AVR, **512** elsewhere. Must be `> 0`. Longer messages are truncated: the last three message characters are replaced by `...` as a truncation marker (when the buffer has room for the 12-byte timestamp plus the marker), with a trailing `\n`. Each `Log()` call allocates this buffer on the stack, so keep it comfortably below your stack headroom.
 
 ## Low-Level API
 
