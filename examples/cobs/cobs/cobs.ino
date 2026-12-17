@@ -71,8 +71,7 @@ bool CheckRoundTrip(const uint8_t* data, size_t length, const char* name) {
     }
   }
 
-  if ((frame_count != 1) || (decoded_length != length) ||
-      ((length > 0) && (memcmp(data, decoded_data, decoded_length) != 0))) {
+  if ((frame_count != 1) || (decoded_length != length) || ((length > 0) && (memcmp(data, decoded_data, decoded_length) != 0))) {
     CLOGE("FAIL %s: frames=%u len=%u/%u", name, (unsigned)frame_count, (unsigned)decoded_length, (unsigned)length);
     return false;
   }
@@ -82,11 +81,21 @@ bool CheckRoundTrip(const uint8_t* data, size_t length, const char* name) {
 void FillPattern(uint8_t* data, size_t length, int pattern) {
   for (size_t i = 0; i < length; ++i) {
     switch (pattern) {
-      case 0: data[i] = 0; break;
-      case 1: data[i] = 1; break;
-      case 2: data[i] = (i % 2 == 0) ? 0 : 0xAB; break;
-      case 3: data[i] = (i % 254 == 253) ? 0 : 0x5A; break;
-      default: data[i] = static_cast<uint8_t>(random(256)); break;
+      case 0:
+        data[i] = 0;
+        break;
+      case 1:
+        data[i] = 1;
+        break;
+      case 2:
+        data[i] = (i % 2 == 0) ? 0 : 0xAB;
+        break;
+      case 3:
+        data[i] = (i % 254 == 253) ? 0 : 0x5A;
+        break;
+      default:
+        data[i] = static_cast<uint8_t>(random(256));
+        break;
     }
   }
 }
@@ -143,8 +152,7 @@ bool RunSuite() {
     OutputBuffer out = {via_callback, sizeof(via_callback), 0};
     cyf::cobs::Encode(data, sizeof(data), AppendBytes, &out);
 
-    if ((buffer_size == 0) || (out.size != buffer_size) ||
-        (memcmp(via_buffer, via_callback, buffer_size) != 0)) {
+    if ((buffer_size == 0) || (out.size != buffer_size) || (memcmp(via_buffer, via_callback, buffer_size) != 0)) {
       CLOGE("FAIL callback overload: cb=%u buf=%u", (unsigned)out.size, (unsigned)buffer_size);
       ++failed;
     } else {
@@ -265,8 +273,7 @@ bool RunSuite() {
     bool matched = false;
     for (size_t i = 2; i < n; ++i) {
       const cyf::BufferView v = decoder.Decode(buf[i]);
-      if ((v.data() != nullptr) && (v.size() == sizeof(data)) &&
-          (memcmp(v.data(), data, sizeof(data)) == 0)) {
+      if ((v.data() != nullptr) && (v.size() == sizeof(data)) && (memcmp(v.data(), data, sizeof(data)) == 0)) {
         matched = true;
       }
     }

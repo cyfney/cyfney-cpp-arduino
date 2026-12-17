@@ -42,9 +42,7 @@ enum class ErrorCode : uint8_t {
  * @param data_length Number of payload bytes.
  * @return Maximum frame size in bytes, including the delimiter.
  */
-constexpr inline size_t MaxEncodedLength(size_t data_length) noexcept {
-  return data_length + (data_length >> 7) + 2;
-}
+constexpr inline size_t MaxEncodedLength(size_t data_length) noexcept { return data_length + (data_length >> 7) + 2; }
 
 /**
  * @brief Encodes a payload and emits the frame through a callback.
