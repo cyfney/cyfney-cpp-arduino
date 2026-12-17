@@ -52,8 +52,8 @@ void setup() {
 
   uint8_t rx[8] = {0};
   const size_t popped = g_fifo.Pop(rx, sizeof(rx));
-  CLOGI("Pop(rx, 8) -> popped %u: {%u, %u, %u, %u, %u}", (unsigned)popped, (unsigned)rx[0], (unsigned)rx[1],
-        (unsigned)rx[2], (unsigned)rx[3], (unsigned)rx[4]);
+  CLOGI("Pop(rx, 8) -> popped %u: {%u, %u, %u, %u, %u}", (unsigned)popped, (unsigned)rx[0], (unsigned)rx[1], (unsigned)rx[2],
+        (unsigned)rx[3], (unsigned)rx[4]);
 
   // ----------------------------------------------------------
   // 3. Full behavior: Push never blocks, never overwrites
@@ -90,8 +90,7 @@ void setup() {
   }
   uint16_t sum = 0;
   const size_t visited = g_fifo.ConsumeAll([&sum](uint8_t& v) { sum += v; });
-  CLOGI("ConsumeAll() visited %u elements, sum=%u, empty()=%d", (unsigned)visited, (unsigned)sum,
-        g_fifo.empty());
+  CLOGI("ConsumeAll() visited %u elements, sum=%u, empty()=%d", (unsigned)visited, (unsigned)sum, g_fifo.empty());
 
   CLOGI("\n=== Demo Complete ===");
 }

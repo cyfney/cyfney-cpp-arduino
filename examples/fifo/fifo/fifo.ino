@@ -19,8 +19,7 @@ void setup() {
   uint8_t write_data[] = {10, 20, 30, 40};
   size_t written = g_fifo.Push(write_data, 4);
   CLOGI("Pushed %u elements: {10, 20, 30, 40}", written);
-  CLOGI("count=%u, free=%u, empty=%d, full=%d", g_fifo.count(), g_fifo.free(), g_fifo.empty(),
-        g_fifo.full());
+  CLOGI("count=%u, free=%u, empty=%d, full=%d", g_fifo.count(), g_fifo.free(), g_fifo.empty(), g_fifo.full());
 
   uint8_t read_buf[4] = {0};
   size_t read = g_fifo.Pop(read_buf, 4);
