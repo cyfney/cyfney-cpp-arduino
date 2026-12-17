@@ -23,6 +23,7 @@ src/<头文件路径>.h  →  docs/<头文件路径去 .h>/<模块名>.md       
 | `src/cyf/array.h` | `docs/cyf/array/array.md` | `docs/cyf/array/array.zh-CN.md` | ✅ 已完成 |
 | `src/cyf/buffer_view.h` | `docs/cyf/buffer_view/buffer_view.md` | `docs/cyf/buffer_view/buffer_view.zh-CN.md` | 待写 |
 | `src/cyf/byte_buffer.h` | `docs/cyf/byte_buffer/byte_buffer.md` | `docs/cyf/byte_buffer/byte_buffer.zh-CN.md` | 待写 |
+| `src/cyf/cobs.h` | `docs/cyf/cobs/cobs.md` | `docs/cyf/cobs/cobs.zh-CN.md` | ✅ 已完成 |
 | `src/cyf/crc8.h` | `docs/cyf/crc8/crc8.md` | `docs/cyf/crc8/crc8.zh-CN.md` | 待写 |
 | `src/cyf/fifo.h` | `docs/cyf/fifo/fifo.md` | `docs/cyf/fifo/fifo.zh-CN.md` | 待写 |
 | `src/cyf/fixed_buffer.h` | `docs/cyf/fixed_buffer/fixed_buffer.md` | `docs/cyf/fixed_buffer/fixed_buffer.zh-CN.md` | 待写 |
