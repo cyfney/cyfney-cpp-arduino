@@ -7,8 +7,9 @@
 //
 // Output routing (first match wins):
 //   1. user sink installed via set_log_sink()
-//   2. platform default: AVR Arduino -> Serial, ESP32 -> stdout via fwrite(),
-//      otherwise write() to STDOUT_FILENO (the platform's _write() retarget)
+//   2. platform default: AVR Arduino -> Serial, otherwise write() to
+//      fileno(stdout) when declared, else STDOUT_FILENO (the platform's
+//      _write() retarget)
 //
 // Time source: set_millis_source() on bare metal, millis() on Arduino,
 // pdTICKS_TO_MS(xTaskGetTickCount()) on ESP32. Timestamps cover up to
@@ -30,11 +31,11 @@
 #define CYF_LOG_LEVEL (CYF_LOG_LEVEL_INFO)
 #endif
 
-#if defined(ARDUINO) && !defined(ARDUINO_ARCH_ESP32)
+#if defined(ARDUINO) && !defined(ESP_PLATFORM)
 #include <Arduino.h>
 #endif
 
-#if defined(ARDUINO_ARCH_AVR)
+#if defined(__AVR__)
 #include <avr/pgmspace.h>
 #include <stdarg.h>
 #include <stdint.h>
@@ -45,11 +46,11 @@
 #include <cstdio>
 #endif
 
-#if !defined(ARDUINO_ARCH_AVR)
-#include <unistd.h>  // write() for the default sink (bare metal and host)
+#if !defined(__AVR__)
+#include <unistd.h>  // write() for the default sink (bare metal, ESP32 and host)
 #endif
 
-#if defined(ARDUINO_ARCH_ESP32)
+#if defined(ESP_PLATFORM)
 #include <freertos/FreeRTOS.h>
 #include <freertos/task.h>
 #endif
@@ -82,7 +83,7 @@ inline LogSink& log_sink() noexcept {
 inline void set_log_sink(LogSink sink) noexcept { log_sink() = sink; }
 
 inline size_t& format_buffer_size() noexcept {
-#if defined(ARDUINO_ARCH_AVR)
+#if defined(__AVR__)
   static size_t s_format_buffer_size = 256;  // RAM-constrained default
 #else
   static size_t s_format_buffer_size = 512;
@@ -99,7 +100,7 @@ inline void FormatTimestamp(char* buffer) noexcept {
   constexpr uint32_t kTimeMask = (uint32_t{1} << kShiftBits) - 1;
 
   const uint32_t raw_millis = millis_source() ? millis_source()() :
-#if defined(ARDUINO_ARCH_ESP32)
+#if defined(ESP_PLATFORM)
                                               pdTICKS_TO_MS(xTaskGetTickCount())
 #elif defined(ARDUINO)
                                               millis()
@@ -149,7 +150,7 @@ inline void Log(const char* fmt, ...) noexcept {
 
   va_list args;
   va_start(args, fmt);
-#if defined(ARDUINO_ARCH_AVR)
+#if defined(__AVR__)
   // On AVR fmt lives in flash (the CLOGx macros pass it via PSTR); %s
   // arguments still point to RAM. This halves RAM use: literals would
   // otherwise be copied to RAM at startup.
@@ -172,16 +173,20 @@ inline void Log(const char* fmt, ...) noexcept {
   if (log_sink()) {
     log_sink()(buffer, length);
   } else {
-#if defined(ARDUINO_ARCH_AVR)
+#if defined(__AVR__)
+#if defined(ARDUINO)
     Serial.write(buffer, length);
-#elif defined(ARDUINO_ARCH_ESP32)
-    // The ESP32 core routes stdout to UART0 through its VFS layer.
-    fwrite(buffer, 1, length, stdout);
+#endif
 #else
-    // write() goes straight to the _write() retarget, bypassing the newlib
-    // FILE layer (fwrite pulls in extra code, stack usage and a malloc'ed
-    // stdout buffer). On bare metal / host this reaches the low-level output.
+    // write() bypasses the newlib FILE layer (fwrite pulls in extra code, stack
+    // usage and a malloc'ed stdout buffer), while fileno(stdout) keeps stdout's
+    // destination: on ESP32-S3 that is the console VFS covering both UART0 and
+    // USB CDC; otherwise STDOUT_FILENO is used when fileno is not declared.
+#if (defined(__POSIX_VISIBLE) && __POSIX_VISIBLE > 0) || (defined(__USE_POSIX) && __USE_POSIX > 0)
+    write(fileno(stdout), buffer, length);
+#else
     write(STDOUT_FILENO, buffer, length);
+#endif
 #endif
   }
 }
@@ -193,7 +198,7 @@ inline void Log(const char* fmt, ...) noexcept {
 // plain RAM literals are used. Note: vsnprintf_P only reads the format string
 // from flash — %s arguments must still point to RAM — so the flash-resident
 // file name is passed with %S (avr-libc: string located in program memory).
-#if defined(ARDUINO_ARCH_AVR)
+#if defined(__AVR__)
 #define CYF_LOG_IMPL(prefix, fmt, ...)                                                                                         \
   cyf::log::Log(PSTR(" " prefix " %S:%d %s] " fmt "\n"), PSTR(__FILE__) + cyf::log::ExtractFileNameOffset(__FILE__), __LINE__, \
                 __FUNCTION__, ##__VA_ARGS__)

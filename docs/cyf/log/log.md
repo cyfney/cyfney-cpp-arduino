@@ -1,6 +1,6 @@
 # Log (`cyf/log.h`)
 
-A lightweight, header-only logging facility for Arduino and host builds. Every log line carries a `HH.MM.SS.mmm` timestamp and a `file:line function]` prefix, then goes through a user-replaceable sink (default: `Serial` on Arduino, `stdout` elsewhere).
+A lightweight, header-only logging facility for Arduino and host builds. Every log line carries a `HH.MM.SS.mmm` timestamp and a `file:line function]` prefix, then goes through a user-replaceable sink (default: `Serial` on AVR Arduino, `write()` to `fileno(stdout)` elsewhere).
 
 ## Table of Contents
 
@@ -129,7 +129,7 @@ using LogSink = void (*)(const char* message, size_t length);
 void set_log_sink(LogSink sink);
 ```
 
-Routes every formatted log line to a custom function. `message` points to the internal format buffer (valid only during the call — copy if you need to keep it); `length` is the number of bytes to write, including the trailing newline. When no sink is set, the default output is `Serial` on Arduino and `stdout` elsewhere.
+Routes every formatted log line to a custom function. `message` points to the internal format buffer (valid only during the call — copy if you need to keep it); `length` is the number of bytes to write, including the trailing newline. When no sink is set, the default output is `Serial` on AVR Arduino and `write(fileno(stdout))` elsewhere.
 
 ```cpp
 void MySink(const char* message, size_t length) {
@@ -159,6 +159,6 @@ The core formatting function behind the macros. Prepends the timestamp, formats 
 ## Platform Notes
 
 - **AVR (Uno, Mega, ...)**: The entire format string — including the `file:line` prefix — lives in flash via `PSTR` and is read with `vsnprintf_P`, roughly halving RAM usage. Note that `vsnprintf_P` only reads the *format string* from flash: `%s` arguments must still point to RAM, so the flash-resident file name is passed with `%S` (avr-libc extension). If you call `Log()` directly with a `%s` argument on AVR, the string must be in RAM.
-- **ESP32**: Timestamps come from the FreeRTOS tick count by default; without a sink, output goes to `stdout` (visible in the serial monitor when Arduino core logging is enabled).
+- **ESP32**: Timestamps come from the FreeRTOS tick count by default; without a sink, output goes through `write(fileno(stdout))` (on ESP32-S3 with hardware USB CDC this reaches both UART0 and USB CDC).
 - **Host / unit tests**: Compiles without `Arduino.h`; timestamps default to `0` and output goes to `stdout`, so the library can be unit-tested on a PC.
 - **Requirements**: C++11 or later (enforced by `static_assert`). On non-AVR targets, `<cassert>`/`<cstdarg>`/`<cstdint>`/`<cstdio>` are used; on AVR, the C forms are used.

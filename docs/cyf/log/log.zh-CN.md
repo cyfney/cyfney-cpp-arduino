@@ -1,6 +1,6 @@
 # 日志（`cyf/log.h`）
 
-面向 Arduino 与宿主机构建的轻量级、仅头文件日志组件。每条日志自带 `HH.MM.SS.mmm` 时间戳和 `文件:行号 函数名]` 前缀，输出经由可替换的 sink（默认：Arduino 上为 `Serial`，其他平台为 `stdout`）。
+面向 Arduino 与宿主机构建的轻量级、仅头文件日志组件。每条日志自带 `HH.MM.SS.mmm` 时间戳和 `文件:行号 函数名]` 前缀，输出经由可替换的 sink（默认：AVR Arduino 上为 `Serial`，其他平台为 `write(fileno(stdout))`）。
 
 ## 目录
 
@@ -129,7 +129,7 @@ using LogSink = void (*)(const char* message, size_t length);
 void set_log_sink(LogSink sink);
 ```
 
-将每条格式化后的日志路由到自定义函数。`message` 指向内部格式化缓冲区（仅在本次调用期间有效，需要保留请自行拷贝）；`length` 为需写入的字节数（含末尾换行符）。未设置 sink 时，默认输出为 Arduino 上的 `Serial`，其他平台为 `stdout`。
+将每条格式化后的日志路由到自定义函数。`message` 指向内部格式化缓冲区（仅在本次调用期间有效，需要保留请自行拷贝）；`length` 为需写入的字节数（含末尾换行符）。未设置 sink 时，默认输出为 AVR Arduino 上的 `Serial`，其他平台为 `write(fileno(stdout))`。
 
 ```cpp
 void MySink(const char* message, size_t length) {
@@ -159,6 +159,6 @@ void setup() {
 ## 平台说明
 
 - **AVR（Uno、Mega 等）**：整个格式化字符串（含 `文件:行号` 前缀）通过 `PSTR` 存放于 flash，用 `vsnprintf_P` 读取，可大致减半 RAM 占用。注意 `vsnprintf_P` 只从 flash 读取*格式化字符串本身*：`%s` 参数仍须指向 RAM，因此存于 flash 的文件名以 `%S`（avr-libc 扩展）传入。若在 AVR 上直接调用 `Log()` 并使用 `%s` 参数，对应字符串必须位于 RAM 中。
-- **ESP32**：时间戳默认取自 FreeRTOS tick 计数；未设置 sink 时输出到 `stdout`（在启用 Arduino 核心日志时可见于串口监视器）。
+- **ESP32**：时间戳默认取自 FreeRTOS tick 计数；未设置 sink 时通过 `write(fileno(stdout))` 输出（ESP32-S3 开启硬件 USB CDC 时会同时到达 UART0 与 USB CDC）。
 - **宿主机 / 单元测试**：无需 `Arduino.h` 即可编译；时间戳默认为 `0`，输出到 `stdout`，因此可以在 PC 上对库做单元测试。
 - **要求**：C++11 或更高（由 `static_assert` 保证）。非 AVR 目标使用 `<cassert>`/`<cstdarg>`/`<cstdint>`/`<cstdio>`；AVR 上使用对应的 C 头文件。
