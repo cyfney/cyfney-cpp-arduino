@@ -20,11 +20,11 @@ namespace lockfree {
 namespace spsc {
 
 // Index type: byte-sized on AVR (the only atomic width there, and the avr-gcc
-// 7.3 toolchain cannot even link 4-byte __atomic ops); 32-bit elsewhere.
+// 7.3 toolchain cannot even link 4-byte __atomic ops); size_t elsewhere.
 #if defined(__AVR__)
 using FifoIndex = uint8_t;
 #else
-using FifoIndex = uint32_t;
+using FifoIndex = size_t;
 #endif
 
 template <typename T>
@@ -197,7 +197,7 @@ class Fifo : public FifoCore<T> {
  public:
   static_assert(N >= 2 && (N & (N - 1)) == 0, "Fifo<T, N>: N must be a power of two and >= 2");
   static_assert(static_cast<unsigned long long>(N) <= static_cast<unsigned long long>(FifoIndex(-1)) / 2 + 1ULL,
-                "Fifo<T, N>: N is too large for the index type (max 128 on AVR, 2^31 elsewhere)");
+                "Fifo<T, N>: N is too large for the index type (max 128 on AVR, 2^31 on 32-bit, 2^63 on 64-bit)");
   constexpr Fifo() noexcept : FifoCore<T>(buffer_, N) {}
 
  private:
