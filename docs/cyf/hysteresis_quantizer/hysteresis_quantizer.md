@@ -39,7 +39,7 @@ void loop() {
 }
 ```
 
-Constructor arguments: `min_value=0` and `max_value=100` set the input range; `levels=10` divides it into 10 bands with a step width of `(100 - 0) / 10 = 10`; `divisor=2` sets the hysteresis to `step / divisor = 10 / 2 = 5` (minimum `1`), creating a deadband around level transitions.
+Constructor arguments: `min_value=0` and `max_value=100` set the input range; `levels=10` divides it into 10 bands numbered `0` to `9`, each of width `(100 - 0) / 10 = 10`; `divisor=2` sets the hysteresis to `step / divisor = 10 / 2 = 5` (minimum `1`), creating a deadband around level transitions.
 
 Output on Arduino UNO (values vary with the random input):
 
@@ -51,11 +51,11 @@ Output on Arduino UNO (values vary with the random input):
 
 ## How It Works
 
-- The input range `[min_value, max_value]` is divided into `levels` equal bands. Inputs outside the range are clamped to its endpoints before quantization.
+- The input range `[min_value, max_value]` is divided into `levels` equal bands, numbered `0` to `levels - 1`; `0` is the lowest band and `levels - 1` is the highest. Inputs outside the range are clamped to its endpoints before quantization.
 - A raw level is computed as `(value - min_value) * levels / (max_value - min_value)`, capped at `levels - 1`.
 - The current level changes only when the input crosses a shifted threshold: upward moves require `value >= min_value + range * level / levels + hysteresis_`; downward moves require `value <= min_value + range * (level - 1) / levels - hysteresis_`.
 - `hysteresis_` is `(max_value - min_value) / levels / divisor`, with a minimum of `1` (so `divisor` controls hysteresis as a fraction of one step). A larger `divisor` means tighter thresholds and more frequent switching; a smaller `divisor` means wider deadbands.
-- The initial level is `0`; `Reset()` returns it to `0`.
+- The level is always in the range `0` to `levels - 1`: the initial level is `0`, and `Reset()` returns it to `0`.
 
 ## API
 
@@ -64,9 +64,9 @@ All members are `inline` and `noexcept`.
 | Member | Signature | Meaning |
 | ------ | --------- | ------- |
 | Constructor | `HysteresisQuantizer(T min_value, T max_value, uint32_t levels, T divisor) noexcept` | Configures the input range, number of levels, and hysteresis divisor; starts at level `0` |
-| `Update` | `uint32_t Update(T value) noexcept` | Feeds one sample and returns the (possibly updated) level |
+| `Update` | `uint32_t Update(T value) noexcept` | Feeds one sample and returns the (possibly updated) level, in the range `0` to `levels - 1` |
 | `Reset` | `void Reset() noexcept` | Resets the current level to `0` |
-| `level` | `uint32_t level() const noexcept` | Current discrete level |
+| `level` | `uint32_t level() const noexcept` | Current discrete level, in the range `0` to `levels - 1` |
 | `value` | `T value() const noexcept` | Representative value of the current level: `min_value + (max_value - min_value) * level / levels` |
 
 ## Configuration
@@ -75,7 +75,7 @@ All members are `inline` and `noexcept`.
 | --------- | ------- | ---------- |
 | `T` | Numeric type for range, input, and hysteresis | Must support `+`, `-`, `*`, `/`, and comparisons; integer types are typical on AVR |
 | `min_value`, `max_value` | Input range | `max_value > min_value`, caller's responsibility (no runtime check) |
-| `levels` | Number of discrete levels | `> 0`, caller's responsibility |
+| `levels` | Number of discrete levels; levels are numbered `0` to `levels - 1` | `> 0`, caller's responsibility |
 | `divisor` | Hysteresis divider relative to one step | `> 0`, caller's responsibility; hysteresis is at least `1` |
 
 `Update()` computes `(value - min_value) * levels`, so choose `T` and the range such that this product does not overflow.
