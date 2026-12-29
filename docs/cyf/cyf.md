@@ -26,20 +26,20 @@ void loop() {}
 Output (serial monitor at 115200):
 
 ```text
-cyfney-cpp 5.5.1
+cyfney-cpp 5.5.2
 ```
 
 ## API
 
 All constants live in namespace `cyf` and are `constexpr`.
 
-| Constant | Type | Value (v5.5.1) | Meaning |
+| Constant | Type | Value (v5.5.2) | Meaning |
 | -------- | ---- | -------------- | ------- |
 | `kVersionMajor` | `uint32_t` | `5` | Major version |
 | `kVersionMinor` | `uint32_t` | `5` | Minor version |
 | `kVersionPatch` | `uint32_t` | `0` | Patch version |
-| `kVersion` | `uint32_t` | `0x050501` | Numeric form `0xMMmmpp` for compile-time comparisons |
-| `kVersionString` | `const char*` | `"5.5.1"` | Null-terminated string form for printing |
+| `kVersion` | `uint32_t` | `0x050502` | Numeric form `0xMMmmpp` for compile-time comparisons |
+| `kVersionString` | `const char*` | `"5.5.2"` | Null-terminated string form for printing |
 
 ## Configuration
 

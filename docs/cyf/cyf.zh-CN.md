@@ -26,20 +26,20 @@ void loop() {}
 输出（串口监视器 115200）：
 
 ```text
-cyfney-cpp 5.5.1
+cyfney-cpp 5.5.2
 ```
 
 ## API
 
 所有常量位于命名空间 `cyf`，均为 `constexpr`。
 
-| 常量 | 类型 | 值（v5.5.1） | 含义 |
+| 常量 | 类型 | 值（v5.5.2） | 含义 |
 | ---- | ---- | ----------- | ---- |
 | `kVersionMajor` | `uint32_t` | `5` | 主版本号 |
 | `kVersionMinor` | `uint32_t` | `5` | 次版本号 |
 | `kVersionPatch` | `uint32_t` | `0` | 修订号 |
-| `kVersion` | `uint32_t` | `0x050501` | 数值形式 `0xMMmmpp`，便于编译期比较 |
-| `kVersionString` | `const char*` | `"5.5.1"` | 字符串形式，便于打印 |
+| `kVersion` | `uint32_t` | `0x050502` | 数值形式 `0xMMmmpp`，便于编译期比较 |
+| `kVersionString` | `const char*` | `"5.5.2"` | 字符串形式，便于打印 |
 
 ## 配置
 
