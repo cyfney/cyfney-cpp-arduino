@@ -1,6 +1,6 @@
 # 日志（`cyf/log.h`）
 
-面向 Arduino 与宿主机构建的轻量级、仅头文件日志组件。每条日志自带 `HH.MM.SS.mmm` 时间戳和 `文件:行号 函数名]` 前缀，输出经由可替换的 sink（默认：AVR Arduino 上为 `Serial`，其他平台为 `write(fileno(stdout))`）。
+面向 Arduino 的轻量级、仅头文件日志组件。每条日志自带 `HH.MM.SS.mmm` 时间戳和 `文件:行号 函数名]` 前缀，输出经由可替换的 sink（默认：AVR 上为 `Serial`，ESP32 上为 `write(fileno(stdout))`）。
 
 ## 目录
 
@@ -11,25 +11,54 @@
 - [配置函数](#配置函数)
 - [底层 API](#底层-api)
 - [平台说明](#平台说明)
+- [示例](#示例)
 
 ## 快速上手
 
+编译并烧录完整示例 [`examples/log/log_basic/log_basic.ino`](../../../examples/log/log_basic/log_basic.ino) 到 Arduino UNO，打开串口监视器，波特率设为 **115200**：
+
 ```cpp
-#include "cyf.h"  // 必须先包含根头文件（Arduino 库发现机制依赖它）
+#include "cyf.h"  // required first: Arduino locates cyfney-cpp through it, so the "cyf/..." headers below resolve
 #include "cyf/log.h"
 
 void setup() {
   Serial.begin(115200);
-  CLOGI("boot ok, value=%d", 42);
+
+// CLOGx macros use printf-style format strings
+// On AVR, %f is not supported by default — use integer scaling instead
+#if defined(ARDUINO_ARCH_AVR)
+  int temp = 314;  // represents 3.14
+  CLOGI("Hello %s! count=%d, hex=0x%X, float=%d.%02d", "world", 42, 0xAB, temp / 100, temp % 100);
+  // -> Hello world! count=42, hex=0xAB, float=3.14
+#else
+  CLOGI("Hello %s! count=%d, hex=0x%08X, float=%.2f", "world", 42, 0xAB, 3.14f);
+  // -> Hello world! count=42, hex=0x000000AB, float=3.14
+#endif
+
+  // Default severity is INFO — CLOGV and CLOGD are compiled out (zero overhead)
+  CLOGV("Verbose: compiled out");
+  CLOGD("Debug: compiled out");
+  CLOGI("Info: visible");     // ← enabled
+  CLOGW("Warning: visible");  // ← enabled
+  CLOGE("Error: visible");    // ← enabled
 }
 
-void loop() {}
+void loop() {
+  static int s_count = 0;
+  CLOGI("tick: %d", s_count++);
+  delay(1000);
+}
 ```
 
-输出（串口监视器 115200）：
+Arduino UNO 上的实测输出（时间戳随运行时间变化）：
 
 ```text
-I 00.00.03.152 main.cpp:6 setup] boot ok, value=42
+00.00.00.000 I log_basic.ino:11 setup] Hello world! count=42, hex=0xAB, float=3.14
+00.00.00.002 I log_basic.ino:21 setup] Info: visible
+00.00.00.006 W log_basic.ino:22 setup] Warning: visible
+00.00.00.011 E log_basic.ino:23 setup] Error: visible
+00.00.00.015 I log_basic.ino:28 loop] tick: 0
+00.00.01.019 I log_basic.ino:28 loop] tick: 1
 ```
 
 其他级别（`CLOGV`、`CLOGD`、`CLOGW`、`CLOGE`）用法相同——如何启用与关闭见[日志级别过滤](#日志级别过滤)。
@@ -53,7 +82,7 @@ CLOGI("count=%u ch=%c str=%s", count, ch, str);
 日志行格式：
 
 ```text
-<前缀> <HH.MM.SS.mmm> <文件>:<行号> <函数名>] <消息>\n
+<HH.MM.SS.mmm> <前缀> <文件>:<行号> <函数名>] <消息>\n
 ```
 
 文件名在编译期被裁剪为去掉目录的基本名（最后一个 `/` 或 `\` 之后的部分）。
@@ -107,11 +136,10 @@ CLOGE("error");    // 可见
 1. 通过 `set_millis_source()` 注册的用户回调
 2. ESP32：`pdTICKS_TO_MS(xTaskGetTickCount())`
 3. 其他 Arduino 核心：`millis()`
-4. 宿主机 / 非 Arduino 环境：`0`
 
 ## 配置函数
 
-以下函数均位于命名空间 `cyf::log`，为 `noexcept` 的 inline 函数。每项配置**只能设置一次**（由 `assert` 保证，debug 构建下重复调用会中止）。
+以下函数均位于命名空间 `cyf::log`，为 `noexcept` 的 inline 函数。重复调用会覆盖上一次设置的值，因此可在运行期变更；但内部没有同步机制，建议在初始化阶段完成配置。
 
 ### `set_millis_source(MillisSource source)`
 
@@ -144,7 +172,7 @@ void setup() {
 
 ### `set_format_buffer_size(size_t size)`
 
-设置内部格式化缓冲区的大小（字节）。默认值：AVR 上 **256**，其他平台 **512**。必须 `> 0`。超长消息会被截断：在缓冲区足以容纳 12 字节时间戳加标记时，正文末尾三个字符会被替换为 `...` 作为截断标记，末尾保留 `\n`。每次 `Log()` 调用都会在栈上分配该缓冲区，请保持其大小明显小于你的栈余量。
+设置内部格式化缓冲区的大小（字节）。默认值：AVR 上 **256**，其他平台 **512**。调用方须保证 `size > 0`（无运行时检查）。超长消息会被截断：在缓冲区足以容纳 12 字节时间戳加标记时，末尾换行符之前的三个字符会被替换为 `...` 作为截断标记，末尾保留 `\n`。每次 `Log()` 调用都会在栈上分配该缓冲区，请保持其大小明显小于你的栈余量。
 
 ## 底层 API
 
@@ -160,5 +188,9 @@ void setup() {
 
 - **AVR（Uno、Mega 等）**：整个格式化字符串（含 `文件:行号` 前缀）通过 `PSTR` 存放于 flash，用 `vsnprintf_P` 读取，可大致减半 RAM 占用。注意 `vsnprintf_P` 只从 flash 读取*格式化字符串本身*：`%s` 参数仍须指向 RAM，因此存于 flash 的文件名以 `%S`（avr-libc 扩展）传入。若在 AVR 上直接调用 `Log()` 并使用 `%s` 参数，对应字符串必须位于 RAM 中。
 - **ESP32**：时间戳默认取自 FreeRTOS tick 计数；未设置 sink 时通过 `write(fileno(stdout))` 输出（ESP32-S3 开启硬件 USB CDC 时会同时到达 UART0 与 USB CDC）。
-- **宿主机 / 单元测试**：无需 `Arduino.h` 即可编译；时间戳默认为 `0`，输出到 `stdout`，因此可以在 PC 上对库做单元测试。
-- **要求**：C++11 或更高（由 `static_assert` 保证）。非 AVR 目标使用 `<cassert>`/`<cstdarg>`/`<cstdint>`/`<cstdio>`；AVR 上使用对应的 C 头文件。
+- **要求**：C++11 或更高（由 `static_assert` 保证）。非 AVR 目标使用 `<cstdarg>`/`<cstdint>`/`<cstdio>`；AVR 上使用对应的 C 头文件。
+
+## 示例
+
+- [`examples/log/log_basic/log_basic.ino`](../../../examples/log/log_basic/log_basic.ino) —— 快速上手中的完整示例，演示默认 `INFO` 级别及 AVR 与非 AVR 的格式字符串差异。
+- [`examples/log/log_level/log_level.ino`](../../../examples/log/log_level/log_level.ino) —— 在包含头文件前设置 `CYF_LOG_LEVEL`，并演示全部五个 `CLOGx` 宏。

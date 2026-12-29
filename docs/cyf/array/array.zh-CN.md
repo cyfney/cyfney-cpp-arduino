@@ -11,50 +11,58 @@
   - [类型别名](#类型别名)
   - [大小与数据指针](#大小与数据指针)
   - [元素访问](#元素访问)
-  - [边界检查与 NDEBUG](#边界检查与-ndebug)
+  - [前置条件与边界检查](#前置条件与边界检查)
   - [迭代](#迭代)
   - [批量操作](#批量操作)
 - [配置](#配置)
 - [平台说明](#平台说明)
 - [示例](#示例)
-- [相关模块](#相关模块)
+- [参见](#参见)
 
 ## 快速上手
 
+编译并烧录完整示例 [`examples/array/array/array.ino`](../../../examples/array/array/array.ino) 到 Arduino UNO，打开串口监视器，波特率设为 **115200**：
+
 ```cpp
-#include "cyf.h"  // 必须先包含根头文件（Arduino 库发现机制依赖它）
+#include "cyf.h"  // required first: Arduino locates cyfney-cpp through it, so the "cyf/..." headers below resolve
 #include "cyf/array.h"
+#include "cyf/log.h"
 
 void setup() {
   Serial.begin(115200);
 
+  // Elements live inside the object: this array is 4 * sizeof(int) bytes on the stack
   cyf::Array<int, 4> samples = {12, 7, 30, 5};
 
+  // Iterators are plain pointers, so range-based for just works
   int sum = 0;
   for (int v : samples) {
     sum += v;
   }
 
-  samples.Fill(0);      // 重置全部元素
-  samples[2] = 42;      // 无边界检查的写入
+  samples.Fill(0);    // element-wise reset, O(N)
+  samples[2] = 42;    // operator[]: no bounds check
+  samples.at(3) = 7;  // at(): caller must ensure pos < N
 
-  Serial.print("size=");
-  Serial.println(samples.size());
-  Serial.print("sum=");
-  Serial.println(sum);
-  Serial.print("samples[2]=");
-  Serial.println(samples.at(2));
+  CLOGI("size=%u", (unsigned)samples.size());
+  CLOGI("sum=%d", sum);
+  CLOGI("samples[2]=%d", samples[2]);
+
+  // Aggregate initialization: remaining elements are value-initialized to 0
+  cyf::Array<int, 4> partial = {1, 2};
+  CLOGI("partial=%d %d %d %d", partial[0], partial[1], partial[2], partial[3]);
 }
 
 void loop() {}
 ```
 
-输出（串口监视器 115200）：
+Arduino UNO 上的实测输出（时间戳随运行时间变化）：
 
 ```text
-size=4
-sum=54
-samples[2]=42
+00.00.00.000 I array.ino:21 setup] size=4
+00.00.00.000 I array.ino:22 setup] sum=54
+00.00.00.001 I array.ino:23 setup] samples[2]=42
+00.00.00.006 I array.ino:27 setup] partial=1 2 0 0
 ```
 
 ## 内存模型
@@ -141,20 +149,17 @@ memcpy(a.data, src, a.size());
 | 成员 | 边界检查 | 说明 |
 | ---- | -------- | ---- |
 | `T& operator[](size_t pos)` | 无 | 最快的路径；越界访问为未定义行为 |
-| `T& at(size_t pos)` | `assert(pos < N)` | 仅在 debug 构建中检查；不抛异常 |
+| `T& at(size_t pos)` | 无 | 前置条件：`pos < N`；与 `operator[]` 行为一致，不抛异常 |
 | `T& front()` | 无 | 始终有效：返回 `data[0]` |
 | `T& back()` | 无 | 始终有效：返回 `data[N - 1]` |
 
 每个访问接口都有 `const` 重载，返回指向 `const` 的引用，因此通过常规接口访问 `const cyf::Array&` 是只读的；`data` 成员按同样的规则通过退化为 `const T*` 保持只读。
 
-### 边界检查与 NDEBUG
+### 前置条件与边界检查
 
-`at()` 是 `noexcept`，并用 `assert` 而非异常做校验——可以放心配合 `-fno-exceptions` 使用。检查是否保留在编译产物中取决于 `NDEBUG`：
+`at()` **不做任何运行时边界检查**，与 `operator[]` 行为完全一致，且为 `noexcept`，可安全配合 `-fno-exceptions` 使用，不增加代码体积。调用方必须保证 `pos < N`；越界访问为未定义行为。
 
-- **Arduino IDE / arduino-cli 构建**：未定义 `NDEBUG`，检查保留。`assert` 失败会调用 `abort()`，在 AVR 上即意味着 sketch 终止。
-- **使用 `-DNDEBUG` 的构建**：`assert` 展开为空，`at()` 的行为与 `operator[]` 完全一致——无检查、无开销。
-
-因此 `at()` 是开发期的护栏，而不是运行期的校验机制。对于可能越界的输入（例如从串口收到的下标），请显式判断 `pos < a.size()` 并自行处理错误。
+对于可能越界的输入（例如从串口收到的下标），请显式判断 `pos < a.size()` 并自行处理错误。`NDEBUG` 对本模块无影响。
 
 ### 迭代
 
@@ -206,19 +211,18 @@ z.Fill(0);       // 每个元素都是 0
 
 ## 平台说明
 
-- **不依赖标准库**：头文件仅包含 `<assert.h>` 和 `<stddef.h>`——两者都是 avr-libc 提供的 C 头文件——因此在缺少 `<array>` 及 libstdc++ 其余部分的 AVR 上也能编译。这是 Arduino 库中优先选择它而非 `std::array` 的主要原因。
+- **不依赖标准库**：头文件仅包含 `<stddef.h>`——avr-libc 提供的 C 头文件——因此不依赖 `<array>` 及 libstdc++ 其余部分。这是 Arduino 库中优先选择它而非 `std::array` 的主要原因。
 - **AVR**：元素位于 RAM。定义大的 `Array` 会在定义处占用 RAM；若要把表放进 flash，请声明为 `const ... PROGMEM`，并用 `pgm_read_byte(&tbl[i])` 读取——容器不提供 PROGMEM 感知的访问接口，对 flash 对象使用 `operator[]` 只会得到垃圾值。
 - **异常 / RTTI**：模块内不会抛出任何异常，可安全使用 `-fno-exceptions` 与 `-fno-rtti` 构建。
-- **ESP32 / ARM / 宿主机**：思路与 `std::array` 相近，但源码级不兼容——原始存储是公开的 `data` 成员而不是 `data()`。通过指针迭代器可用于 `<algorithm>`。
+- **ESP32 / ESP32-S3**：思路与 `std::array` 相近，但源码级不兼容——原始存储是公开的 `data` 成员而不是 `data()`。通过指针迭代器可用于 `<algorithm>`。
 - **要求**：C++11 或更高（`static_assert`、range-based `for`、`noexcept`）。在 `-Wall -Wextra` 下编译无警告。
 - **包含顺序**：先包含 `"cyf.h"` 再包含 `"cyf/array.h"`，以保证 Arduino 的库发现机制链接到本库。
 
 ## 示例
 
-上面的快速上手可直接运行，是 [`examples/array/array/array.ino`](../../../examples/array/array/array.ino) 的前半部分；该 sketch 另外演示了部分聚合初始化，并打印 `partial=1 2 0 0`。
+上面的快速上手即完整示例 [`examples/array/array/array.ino`](../../../examples/array/array/array.ino)，其中还演示了部分聚合初始化（`partial=1 2 0 0`）。
 
-## 相关模块
+## 参见
 
-- [模块文档标准](../../README.md)
-- `src/cyf/buffer_view.h` —— 对外部内存的非拥有视图，适合变长数据（文档待写）
-- `src/cyf/fixed_buffer.h` —— 容量固定、长度在运行期变化的缓冲区（文档待写）
+- [BufferView](../buffer_view/buffer_view.zh-CN.md) —— 对外部内存的非拥有视图，适合变长数据
+- [FixedBuffer](../fixed_buffer/fixed_buffer.zh-CN.md) —— 容量固定、长度在运行期变化的缓冲区

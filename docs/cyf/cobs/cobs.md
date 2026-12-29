@@ -21,44 +21,14 @@ Consistent Overhead Byte Stuffing (COBS) encoding with a `0x00` frame delimiter:
 
 ## Quick Start
 
-```cpp
-#include "cyf.h"  // Always include the root header first (Arduino library discovery)
-#include "cyf/cobs.h"
-
-void setup() {
-  Serial.begin(115200);
-
-  const uint8_t payload[3] = {0x01, 0x00, 0x02};
-  uint8_t frame[cyf::cobs::MaxEncodedLength(sizeof(payload))];
-
-  const size_t n = cyf::cobs::Encode(payload, sizeof(payload), frame, sizeof(frame));
-
-  cyf::cobs::Decoder<8> decoder;
-  cyf::BufferView decoded(nullptr, 0);
-  for (size_t i = 0; i < n; ++i) {
-    const cyf::BufferView result = decoder.Decode(frame[i]);
-    if (result.data() != nullptr) {
-      decoded = result;
-    }
-  }
-
-  Serial.print("frame length: ");
-  Serial.println(n);
-  Serial.print("decoded length: ");
-  Serial.println(decoded.size());
-}
-
-void loop() {}
-```
-
-Output (serial monitor at 115200):
+Compile and upload the complete self-test sketch [`examples/cobs/cobs/cobs.ino`](../../../examples/cobs/cobs/cobs.ino) to Arduino UNO, then open the Serial Monitor at **115200 baud**:
 
 ```text
-frame length: 5
-decoded length: 3
+00.00.00.000 I cobs.ino:377 setup] COBS self-test
+00.00.00.001 I cobs.ino:382 loop] PASS
 ```
 
-The encoded frame is `02 01 02 02 00`: the leading `02` says "two bytes until the next zero", the trailing `00` is the frame delimiter.
+`PASS` repeats every two seconds. See `CheckRoundTrip()` in the sketch for the canonical encode/decode round-trip: `MaxEncodedLength()` sizes the output buffer, `Encode(data, length, out_buffer, out_capacity)` produces the frame with its `0x00` delimiter, and `Decoder<MaxPayloadSize>::Decode(byte)` returns a `BufferView` once a frame completes. The encoded frame of `{0x01, 0x00, 0x02}` is `02 01 02 02 00`: the leading `02` says "two bytes until the next zero", the trailing `00` is the frame delimiter.
 
 ## How It Works
 
@@ -106,7 +76,7 @@ Upper bound on the encoded frame length for a payload of `data_length` bytes, in
 Three overloads are provided; all produce the same bytes.
 
 ```cpp
-// Emit bytes through a callback (platform-independent), delimiter included.
+// Emit bytes through a callback (Stream-agnostic), delimiter included.
 using WriteCallback = void (*)(const uint8_t* bytes, size_t length, void* context);
 inline void Encode(const uint8_t* data, size_t length, WriteCallback write,
                    void* context) noexcept;
@@ -189,8 +159,8 @@ Pick `MaxPayloadSize` as the largest payload you ever send; it determines the de
 
 - **No dynamic allocation**: `Encode` uses either the caller's buffer, a runtime-sized stack group buffer (callback overload, at most 255 bytes), or a stack `FixedBuffer`. `Decoder` stores its payload buffer inside the object.
 - **VLA extension**: the callback overload declares a variable-length array sized from `length`; this compiles under GCC/Clang/avr-g++ but is not ISO C++. Use the buffer or `FixedBuffer` overload on compilers without VLA support.
-- **Platform-independent**: the header no longer references `Stream` or any Arduino-only type, so all overloads behave identically on AVR, ESP32 and host builds. Bridge to a `Stream` by writing a small callback that forwards `write(bytes, length)` to `stream.write(bytes, length)`.
-- **AVR**: a 255-byte stack buffer plus the default 256-byte log format buffer must fit alongside local variables; keep `MaxPayloadSize` modest on devices with 2 KB of SRAM. The self-test sketch uses `260` and compiles within about 1.1 KB of globals.
+- **`Stream`-agnostic**: the header does not reference `Stream`. Bridge to a `Stream` by writing a small callback that forwards `write(bytes, length)` to `stream.write(bytes, length)`.
+- **AVR**: a 255-byte stack buffer plus the default 256-byte log format buffer must fit alongside local variables; keep `MaxPayloadSize` modest on devices with 2 KB of SRAM. The self-test sketch uses `260` and compiles within about 1.2 KB of globals.
 - **C++11**: requires `constexpr`, `static_assert`, in-class member initializers and `noexcept`; compiles warning-free with `-Wall -Wextra`.
 - **Include order**: include `"cyf.h"` before `"cyf/cobs.h"` so Arduino's library discovery links this library.
 - **Not error-detecting**: COBS provides framing, not integrity checking. Add a CRC (for example `cyf/crc8.h`) to the payload before encoding if corruption must be detected.
@@ -201,7 +171,6 @@ The self-test sketch [`examples/cobs/cobs/cobs.ino`](../../../examples/cobs/cobs
 
 ## See Also
 
-- [Module documentation standard](../../README.md)
-- `src/cyf/robust_frame.h` — alternative framing using header/footer bytes, escaping and CRC8 (documentation pending)
-- `src/cyf/crc8.h` — CRC8 checksum that can be layered inside a COBS frame (documentation pending)
-- `src/cyf/fixed_buffer.h` — stack buffer returned by the template `Encode` overload (documentation pending)
+- [RobustFrame](../robust_frame/robust_frame.md) — alternative framing using header/footer bytes, escaping and CRC8
+- [CRC8](../crc8/crc8.md) — CRC8 checksum that can be layered inside a COBS frame
+- [FixedBuffer](../fixed_buffer/fixed_buffer.md) — stack buffer returned by the template `Encode` overload

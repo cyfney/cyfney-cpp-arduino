@@ -11,7 +11,7 @@ A fixed-size array container whose elements are stored inside the object itself,
   - [Type Aliases](#type-aliases)
   - [Size and Data](#size-and-data)
   - [Element Access](#element-access)
-  - [Bounds Checking and NDEBUG](#bounds-checking-and-ndebug)
+  - [Preconditions and Bounds Checking](#preconditions-and-bounds-checking)
   - [Iteration](#iteration)
   - [Bulk Operations](#bulk-operations)
 - [Configuration](#configuration)
@@ -21,40 +21,48 @@ A fixed-size array container whose elements are stored inside the object itself,
 
 ## Quick Start
 
+Compile and upload the complete sketch [`examples/array/array/array.ino`](../../../examples/array/array/array.ino) to Arduino UNO, then open the Serial Monitor at **115200 baud**:
+
 ```cpp
-#include "cyf.h"  // Always include the root header first (Arduino library discovery)
+#include "cyf.h"  // required first: Arduino locates cyfney-cpp through it, so the "cyf/..." headers below resolve
 #include "cyf/array.h"
+#include "cyf/log.h"
 
 void setup() {
   Serial.begin(115200);
 
+  // Elements live inside the object: this array is 4 * sizeof(int) bytes on the stack
   cyf::Array<int, 4> samples = {12, 7, 30, 5};
 
+  // Iterators are plain pointers, so range-based for just works
   int sum = 0;
   for (int v : samples) {
     sum += v;
   }
 
-  samples.Fill(0);      // reset all elements
-  samples[2] = 42;      // unchecked write
+  samples.Fill(0);    // element-wise reset, O(N)
+  samples[2] = 42;    // operator[]: no bounds check
+  samples.at(3) = 7;  // at(): caller must ensure pos < N
 
-  Serial.print("size=");
-  Serial.println(samples.size());
-  Serial.print("sum=");
-  Serial.println(sum);
-  Serial.print("samples[2]=");
-  Serial.println(samples.at(2));
+  CLOGI("size=%u", (unsigned)samples.size());
+  CLOGI("sum=%d", sum);
+  CLOGI("samples[2]=%d", samples[2]);
+
+  // Aggregate initialization: remaining elements are value-initialized to 0
+  cyf::Array<int, 4> partial = {1, 2};
+  CLOGI("partial=%d %d %d %d", partial[0], partial[1], partial[2], partial[3]);
 }
 
 void loop() {}
 ```
 
-Output (serial monitor at 115200):
+Output on Arduino UNO (timestamps vary with uptime):
 
 ```text
-size=4
-sum=54
-samples[2]=42
+00.00.00.000 I array.ino:21 setup] size=4
+00.00.00.000 I array.ino:22 setup] sum=54
+00.00.00.001 I array.ino:23 setup] samples[2]=42
+00.00.00.006 I array.ino:27 setup] partial=1 2 0 0
 ```
 
 ## Memory Model
@@ -141,20 +149,17 @@ Because `N > 0`, `a.data` decays to `T*` in most expressions and equals `&a[0]`;
 | Member | Bounds checking | Notes |
 | ------ | --------------- | ----- |
 | `T& operator[](size_t pos)` | none | Fastest path; out-of-range access is undefined behaviour |
-| `T& at(size_t pos)` | `assert(pos < N)` | Checked in debug builds only; never throws |
+| `T& at(size_t pos)` | none | Precondition: `pos < N`; identical to `operator[]`, never throws |
 | `T& front()` | none | Always valid: returns `data[0]` |
 | `T& back()` | none | Always valid: returns `data[N - 1]` |
 
 Each accessor has a `const` overload returning a reference to `const`, so a `const cyf::Array&` is read-only through the usual interface; the `data` member follows the same rule by decaying to `const T*`.
 
-### Bounds Checking and NDEBUG
+### Preconditions and Bounds Checking
 
-`at()` is `noexcept` and validates with `assert`, not an exception — it is safe to use with `-fno-exceptions`. Whether the check survives compilation depends on `NDEBUG`:
+`at()` performs **no runtime bounds check**; it is identical to `operator[]` and `noexcept`, so it is safe with `-fno-exceptions` and adds no code size. The caller must guarantee `pos < N` — out-of-range access is undefined behaviour.
 
-- **Arduino IDE / arduino-cli builds**: `NDEBUG` is not defined, so the check stays in. A failed `assert` calls `abort()`, which on AVR ends the sketch.
-- **Builds with `-DNDEBUG`**: the `assert` expands to nothing and `at()` behaves exactly like `operator[]` — no check, no cost.
-
-So `at()` is a development-time guard, not a runtime validation mechanism. For input that can be out of range (e.g. an index received over a serial link), test `pos < a.size()` explicitly and handle the error yourself.
+For input that can be out of range (e.g. an index received over a serial link), test `pos < a.size()` explicitly and handle the error yourself. `NDEBUG` has no effect on this module.
 
 ### Iteration
 
@@ -206,19 +211,18 @@ No macros and no build options. The two template parameters are the entire confi
 
 ## Platform Notes
 
-- **No standard library dependency**: the header includes only `<assert.h>` and `<stddef.h>` — C headers that avr-libc provides — so it compiles on AVR where `<array>` and the rest of libstdc++ are absent. That is the reason the library ships its own container instead of relying on `std::array`.
+- **No standard library dependency**: the header includes only `<stddef.h>` — a C header provided by avr-libc — so it does not rely on `<array>` or the rest of libstdc++. That is the reason the library ships its own container instead of relying on `std::array`.
 - **AVR**: elements live in RAM. A large `Array` consumes RAM at the point of definition; to keep a table in flash, declare it `const ... PROGMEM` and read it back with `pgm_read_byte(&tbl[i])` — the container offers no PROGMEM-aware accessors, so `operator[]` on a flash-resident object returns garbage.
 - **Exceptions / RTTI**: nothing in the module throws, so `-fno-exceptions` and `-fno-rtti` builds are fine.
-- **ESP32 / ARM / host**: close to `std::array` in spirit but not source-compatible — the raw storage is the public `data` member rather than `data()`. Usable with `<algorithm>` through the pointer iterators.
+- **ESP32 / ESP32-S3**: close to `std::array` in spirit but not source-compatible — the raw storage is the public `data` member rather than `data()`. Usable with `<algorithm>` through the pointer iterators.
 - **Requirements**: C++11 or later (`static_assert`, range-based `for`, `noexcept`). Compiles warning-free with `-Wall -Wextra`.
 - **Include order**: include `"cyf.h"` before `"cyf/array.h"` so Arduino's library discovery links this library.
 
 ## Examples
 
-The Quick Start above runs as-is and is the first part of [`examples/array/array/array.ino`](../../../examples/array/array/array.ino); the sketch adds a partial-initialization demo and prints it as `partial=1 2 0 0`.
+The Quick Start above is the complete sketch [`examples/array/array/array.ino`](../../../examples/array/array/array.ino), which also demonstrates partial aggregate initialization (`partial=1 2 0 0`).
 
 ## See Also
 
-- [Module documentation standard](../../README.md)
-- `src/cyf/buffer_view.h` — non-owning view over externally owned memory, for variable-length data (documentation pending)
-- `src/cyf/fixed_buffer.h` — fixed-capacity buffer with a runtime length (documentation pending)
+- [BufferView](../buffer_view/buffer_view.md) — non-owning view over externally owned memory, for variable-length data
+- [FixedBuffer](../fixed_buffer/fixed_buffer.md) — fixed-capacity buffer with a runtime length

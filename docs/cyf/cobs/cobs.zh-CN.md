@@ -4,12 +4,12 @@
 
 ## 目录
 
-- [快速开始](#快速开始)
+- [快速上手](#快速上手)
 - [工作原理](#工作原理)
   - [编码字节](#编码字节)
   - [分帧](#分帧)
   - [最坏情况大小](#最坏情况大小)
-- [接口](#接口)
+- [API](#api)
   - [`MaxEncodedLength`](#maxencodedlength)
   - [`Encode`](#encode)
   - [`ErrorCode`](#errorcode)
@@ -19,46 +19,16 @@
 - [示例](#示例)
 - [参见](#参见)
 
-## 快速开始
+## 快速上手
 
-```cpp
-#include "cyf.h"  // Always include the root header first (Arduino library discovery)
-#include "cyf/cobs.h"
-
-void setup() {
-  Serial.begin(115200);
-
-  const uint8_t payload[3] = {0x01, 0x00, 0x02};
-  uint8_t frame[cyf::cobs::MaxEncodedLength(sizeof(payload))];
-
-  const size_t n = cyf::cobs::Encode(payload, sizeof(payload), frame, sizeof(frame));
-
-  cyf::cobs::Decoder<8> decoder;
-  cyf::BufferView decoded(nullptr, 0);
-  for (size_t i = 0; i < n; ++i) {
-    const cyf::BufferView result = decoder.Decode(frame[i]);
-    if (result.data() != nullptr) {
-      decoded = result;
-    }
-  }
-
-  Serial.print("frame length: ");
-  Serial.println(n);
-  Serial.print("decoded length: ");
-  Serial.println(decoded.size());
-}
-
-void loop() {}
-```
-
-输出（串口监视器波特率 115200）：
+编译并烧录完整自测示例 [`examples/cobs/cobs/cobs.ino`](../../../examples/cobs/cobs/cobs.ino) 到 Arduino UNO，打开串口监视器，波特率设为 **115200**：
 
 ```text
-frame length: 5
-decoded length: 3
+00.00.00.000 I cobs.ino:377 setup] COBS self-test
+00.00.00.001 I cobs.ino:382 loop] PASS
 ```
 
-编码后的帧为 `02 01 02 02 00`：开头的 `02` 表示"距下一个零还有两个字节"，末尾的 `00` 是帧分隔符。
+每两秒重复输出一次 `PASS`。示例中的 `CheckRoundTrip()` 给出标准编解码往返流程：先用 `MaxEncodedLength()` 计算输出缓冲区上界，再以 `Encode(data, length, out_buffer, out_capacity)` 生成带 `0x00` 分隔符的帧，最后逐字节喂入 `Decoder<MaxPayloadSize>::Decode(byte)`，收齐一帧时返回 `BufferView`。`{0x01, 0x00, 0x02}` 编码后的帧为 `02 01 02 02 00`：开头的 `02` 表示"距下一个零还有两个字节"，末尾的 `00` 是帧分隔符。
 
 ## 工作原理
 
@@ -89,7 +59,7 @@ COBS 把载荷划分为若干组，每组前面是一个一字节的 **code**，
 | 255 | 258 |
 | 508 | 513 |
 
-## 接口
+## API
 
 所有函数均为 `inline`，适用处带 `noexcept`，不抛异常也不分配内存。
 
@@ -106,7 +76,7 @@ constexpr inline size_t MaxEncodedLength(size_t data_length) noexcept;
 提供三个重载，产生的字节完全相同。
 
 ```cpp
-// 通过回调逐块输出（平台无关），含分隔符。
+// 通过回调逐块输出（不依赖 Stream），含分隔符。
 using WriteCallback = void (*)(const uint8_t* bytes, size_t length, void* context);
 inline void Encode(const uint8_t* data, size_t length, WriteCallback write,
                    void* context) noexcept;
@@ -189,19 +159,18 @@ static_assert(decoder.error() == cyf::cobs::ErrorCode::kNone, "");
 
 - **无动态分配**：`Encode` 使用调用者的缓冲区、运行时确定大小的栈分组缓冲区（回调重载，至多 255 字节）或栈上 `FixedBuffer`；`Decoder` 的载荷缓冲区位于对象内部。
 - **VLA 扩展**：回调重载用 `length` 声明变长数组，可在 GCC/Clang/avr-g++ 下编译，但不是 ISO C++；不支持 VLA 的编译器请改用缓冲区重载或 `FixedBuffer` 重载。
-- **平台无关**：头文件不再引用 `Stream` 或任何 Arduino 专有类型，所有重载在 AVR、ESP32 与宿主机上行为一致。如需对接 `Stream`，可写一个回调把 `write(bytes, length)` 转发给 `stream.write(bytes, length)`。
-- **AVR**：255 字节栈缓冲区加上默认的 256 字节日志格式化缓冲区，需与局部变量一同放入栈中；在 2 KB SRAM 的设备上应适度控制 `MaxPayloadSize`。自测 sketch 使用 `260`，编译后全局变量约 1.1 KB。
+- **不依赖 `Stream`**：头文件不引用 `Stream`。如需对接 `Stream`，可写一个回调把 `write(bytes, length)` 转发给 `stream.write(bytes, length)`。
+- **AVR**：255 字节栈缓冲区加上默认的 256 字节日志格式化缓冲区，需与局部变量一同放入栈中；在 2 KB SRAM 的设备上应适度控制 `MaxPayloadSize`。自测 sketch 使用 `260`，编译后全局变量约 1.2 KB。
 - **C++11**：需要 `constexpr`、`static_assert`、类内成员初始化和 `noexcept`；在 `-Wall -Wextra` 下无警告。
 - **包含顺序**：先包含 `"cyf.h"`，再包含 `"cyf/cobs.h"`，以保证 Arduino 库发现机制链接本库。
 - **不提供检错**：COBS 只负责分帧，不负责完整性校验。若需检测数据损坏，可在编码前对载荷附加 CRC（例如 `cyf/crc8.h`）。
 
 ## 示例
 
-自测 sketch [`examples/cobs/cobs/cobs.ino`](../../../examples/cobs/cobs.ino) 覆盖三个 `Encode` 重载，以及边界长度（0、1、253、254、255、256）、五种载荷模式、截断帧、连续帧和错误码检查（`kTruncatedFrame`、`kBufferOverflow`、经 `reset_error()` 与成功帧清除）。它还注入六种损坏（组被截断、混入分隔符、code 字节被改大/改小、帧前垃圾字节、连续损坏），并验证紧随其后的正常帧仍能正确解出。其回调通过 `context` 把字节写入缓冲区，测试本身不依赖 `Stream`；每两秒向串口打印 `PASS` 或 `FAIL`。
+自测 sketch [`examples/cobs/cobs/cobs.ino`](../../../examples/cobs/cobs/cobs.ino) 覆盖三个 `Encode` 重载，以及边界长度（0、1、253、254、255、256）、五种载荷模式、截断帧、连续帧和错误码检查（`kTruncatedFrame`、`kBufferOverflow`、经 `reset_error()` 与成功帧清除）。它还注入六种损坏（组被截断、混入分隔符、code 字节被改大/改小、帧前垃圾字节、连续损坏），并验证紧随其后的正常帧仍能正确解出。其回调通过 `context` 把字节写入缓冲区，测试本身不依赖 `Stream`；每两秒向串口打印 `PASS` 或 `FAIL`。
 
 ## 参见
 
-- [模块文档规范](../../README.md)
-- `src/cyf/robust_frame.h` — 另一种分帧方案，使用头尾字节、转义与 CRC8（文档待补）
-- `src/cyf/crc8.h` — 可叠加在 COBS 帧内的 CRC8 校验（文档待补）
-- `src/cyf/fixed_buffer.h` — `Encode` 模板重载返回的栈缓冲区（文档待补）
+- [RobustFrame](../robust_frame/robust_frame.zh-CN.md) — 另一种分帧方案，使用头尾字节、转义与 CRC8
+- [CRC8](../crc8/crc8.zh-CN.md) — 可叠加在 COBS 帧内的 CRC8 校验
+- [FixedBuffer](../fixed_buffer/fixed_buffer.zh-CN.md) — `Encode` 模板重载返回的栈缓冲区

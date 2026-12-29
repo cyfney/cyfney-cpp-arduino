@@ -1,6 +1,6 @@
 # Log (`cyf/log.h`)
 
-A lightweight, header-only logging facility for Arduino and host builds. Every log line carries a `HH.MM.SS.mmm` timestamp and a `file:line function]` prefix, then goes through a user-replaceable sink (default: `Serial` on AVR Arduino, `write()` to `fileno(stdout)` elsewhere).
+A lightweight, header-only logging facility for Arduino. Every log line carries a `HH.MM.SS.mmm` timestamp and a `file:line function]` prefix, then goes through a user-replaceable sink (default: `Serial` on AVR, `write()` to `fileno(stdout)` on ESP32).
 
 ## Table of Contents
 
@@ -11,25 +11,54 @@ A lightweight, header-only logging facility for Arduino and host builds. Every l
 - [Configuration Functions](#configuration-functions)
 - [Low-Level API](#low-level-api)
 - [Platform Notes](#platform-notes)
+- [Examples](#examples)
 
 ## Quick Start
 
+Compile and upload the complete sketch [`examples/log/log_basic/log_basic.ino`](../../../examples/log/log_basic/log_basic.ino) to Arduino UNO, then open the Serial Monitor at **115200 baud**:
+
 ```cpp
-#include "cyf.h"  // Always include the root header first (Arduino library discovery)
+#include "cyf.h"  // required first: Arduino locates cyfney-cpp through it, so the "cyf/..." headers below resolve
 #include "cyf/log.h"
 
 void setup() {
   Serial.begin(115200);
-  CLOGI("boot ok, value=%d", 42);
+
+// CLOGx macros use printf-style format strings
+// On AVR, %f is not supported by default — use integer scaling instead
+#if defined(ARDUINO_ARCH_AVR)
+  int temp = 314;  // represents 3.14
+  CLOGI("Hello %s! count=%d, hex=0x%X, float=%d.%02d", "world", 42, 0xAB, temp / 100, temp % 100);
+  // -> Hello world! count=42, hex=0xAB, float=3.14
+#else
+  CLOGI("Hello %s! count=%d, hex=0x%08X, float=%.2f", "world", 42, 0xAB, 3.14f);
+  // -> Hello world! count=42, hex=0x000000AB, float=3.14
+#endif
+
+  // Default severity is INFO — CLOGV and CLOGD are compiled out (zero overhead)
+  CLOGV("Verbose: compiled out");
+  CLOGD("Debug: compiled out");
+  CLOGI("Info: visible");     // ← enabled
+  CLOGW("Warning: visible");  // ← enabled
+  CLOGE("Error: visible");    // ← enabled
 }
 
-void loop() {}
+void loop() {
+  static int s_count = 0;
+  CLOGI("tick: %d", s_count++);
+  delay(1000);
+}
 ```
 
-Output (serial monitor at 115200):
+Output on Arduino UNO (timestamps vary with uptime):
 
 ```text
-I 00.00.03.152 main.cpp:6 setup] boot ok, value=42
+00.00.00.000 I log_basic.ino:11 setup] Hello world! count=42, hex=0xAB, float=3.14
+00.00.00.002 I log_basic.ino:21 setup] Info: visible
+00.00.00.006 W log_basic.ino:22 setup] Warning: visible
+00.00.00.011 E log_basic.ino:23 setup] Error: visible
+00.00.00.015 I log_basic.ino:28 loop] tick: 0
+00.00.01.019 I log_basic.ino:28 loop] tick: 1
 ```
 
 Other levels (`CLOGV`, `CLOGD`, `CLOGW`, `CLOGE`) work the same way — see [Log Level Filtering](#log-level-filtering) for how they are enabled and disabled.
@@ -53,7 +82,7 @@ CLOGI("count=%u ch=%c str=%s", count, ch, str);
 Line format:
 
 ```text
-<prefix> <HH.MM.SS.mmm> <file>:<line> <function>] <message>\n
+<HH.MM.SS.mmm> <prefix> <file>:<line> <function>] <message>\n
 ```
 
 The file name is stripped down to its base name (everything after the last `/` or `\`) at compile time.
@@ -107,11 +136,10 @@ The millisecond source, in order of priority:
 1. A user callback installed via `set_millis_source()`
 2. ESP32: `pdTICKS_TO_MS(xTaskGetTickCount())`
 3. Any Arduino core: `millis()`
-4. Host / no Arduino: `0`
 
 ## Configuration Functions
 
-All functions are in namespace `cyf::log`, `noexcept`, and inline. Each configuration can be set **only once** (enforced by `assert`); calling twice aborts in debug builds.
+All functions are in namespace `cyf::log`, `noexcept`, and inline. Each setter overwrites the previous value, so it can be called more than once; configure them during initialization, as concurrent calls are not synchronized.
 
 ### `set_millis_source(MillisSource source)`
 
@@ -144,7 +172,7 @@ void setup() {
 
 ### `set_format_buffer_size(size_t size)`
 
-Sets the size (bytes) of the internal formatting buffer. Defaults: **256** on AVR, **512** elsewhere. Must be `> 0`. Longer messages are truncated: the last three message characters are replaced by `...` as a truncation marker (when the buffer has room for the 12-byte timestamp plus the marker), with a trailing `\n`. Each `Log()` call allocates this buffer on the stack, so keep it comfortably below your stack headroom.
+Sets the size (bytes) of the internal formatting buffer. Defaults: **256** on AVR, **512** elsewhere. The caller must ensure `size > 0` (no runtime check). Longer messages are truncated: the last three characters before the trailing `\n` are replaced by `...` as a truncation marker (when the buffer has room for the 12-byte timestamp plus the marker), with a trailing `\n`. Each `Log()` call allocates this buffer on the stack, so keep it comfortably below your stack headroom.
 
 ## Low-Level API
 
@@ -160,5 +188,9 @@ The core formatting function behind the macros. Prepends the timestamp, formats 
 
 - **AVR (Uno, Mega, ...)**: The entire format string — including the `file:line` prefix — lives in flash via `PSTR` and is read with `vsnprintf_P`, roughly halving RAM usage. Note that `vsnprintf_P` only reads the *format string* from flash: `%s` arguments must still point to RAM, so the flash-resident file name is passed with `%S` (avr-libc extension). If you call `Log()` directly with a `%s` argument on AVR, the string must be in RAM.
 - **ESP32**: Timestamps come from the FreeRTOS tick count by default; without a sink, output goes through `write(fileno(stdout))` (on ESP32-S3 with hardware USB CDC this reaches both UART0 and USB CDC).
-- **Host / unit tests**: Compiles without `Arduino.h`; timestamps default to `0` and output goes to `stdout`, so the library can be unit-tested on a PC.
-- **Requirements**: C++11 or later (enforced by `static_assert`). On non-AVR targets, `<cassert>`/`<cstdarg>`/`<cstdint>`/`<cstdio>` are used; on AVR, the C forms are used.
+- **Requirements**: C++11 or later (enforced by `static_assert`). On non-AVR targets, `<cstdarg>`/`<cstdint>`/`<cstdio>` are used; on AVR, the C forms are used.
+
+## Examples
+
+- [`examples/log/log_basic/log_basic.ino`](../../../examples/log/log_basic/log_basic.ino) — complete sketch shown in Quick Start; default `INFO` level, AVR vs. non-AVR format strings.
+- [`examples/log/log_level/log_level.ino`](../../../examples/log/log_level/log_level.ino) — sets `CYF_LOG_LEVEL` before including headers and demonstrates all five `CLOGx` macros.
