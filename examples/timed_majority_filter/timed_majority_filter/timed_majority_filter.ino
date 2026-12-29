@@ -1,4 +1,4 @@
-#include "cyf.h"  // Triggers Arduino IDE to locate cyfney-cpp and add src/ to include path, making "cyf/xxx.h" includes below resolvable
+#include "cyf.h"  // required first: Arduino locates cyfney-cpp through it, so the "cyf/..." headers below resolve
 #include "cyf/log.h"
 #include "cyf/timed_majority_filter.h"
 
@@ -21,7 +21,7 @@ void loop() {
   // Simulate a noisy sensor reading: 70% of samples match the true state,
   // 30% are flipped. The filter should recover the true state as the
   // majority value once the 2 s window elapses.
-  const uint8_t noisy = (random(100) < 70) ? g_true_state : (uint8_t)(1 - g_true_state);
+  const uint8_t noisy = (random(100) < 70) ? g_true_state : static_cast<uint8_t>(1 - g_true_state);
   g_filter.Push(noisy);
 
   // Flip the true state occasionally so the filter's debounce is visible.

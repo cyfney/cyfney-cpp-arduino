@@ -1,9 +1,9 @@
-#include "cyf.h"  // Triggers Arduino IDE to locate cyfney-cpp and add src/ to include path, making "cyf/xxx.h" includes below resolvable
+#include "cyf.h"  // required first: Arduino locates cyfney-cpp through it, so the "cyf/..." headers below resolve
 #include "cyf/cobs.h"
 #include "cyf/log.h"
 
 namespace {
-// 编译期构造 + 属性读取
+// Compile-time construction + property read
 constexpr cyf::cobs::Decoder<8> kConstexprDecoder{};
 static_assert(kConstexprDecoder.error() == cyf::cobs::ErrorCode::kNone, "constexpr decoder");
 
@@ -15,7 +15,7 @@ uint8_t g_payload[kMaxPayloadSize];
 uint8_t g_encoded[kEncodedCapacity];
 cyf::cobs::Decoder<kMaxPayloadSize> g_decoder;
 
-/** 回调输出的目标缓冲：指针 + 容量 + 累计长度，通过 context 传入回调。 */
+/** Destination buffer for the callback: pointer, capacity, and accumulated length, passed via context. */
 struct OutputBuffer {
   uint8_t* data;
   size_t capacity;
@@ -37,9 +37,9 @@ void AppendBytes(const uint8_t* bytes, size_t length, void* context) {
 }  // namespace
 
 /**
- * 编码 + 解码往返校验：
- *  - 编码体不得含 0x00，末尾必须为 0x00 分隔符
- *  - 解码端只应产出 1 帧，且内容一致
+ * Encode + decode round-trip check:
+ *  - Encoded body must not contain 0x00, and must end with the 0x00 delimiter
+ *  - Decoder should emit exactly one frame with identical content
  */
 bool CheckRoundTrip(const uint8_t* data, size_t length, const char* name) {
   const size_t encoded_size = cyf::cobs::Encode(data, length, g_encoded, sizeof(g_encoded));
@@ -118,7 +118,7 @@ bool RunSuite() {
     }
   }
 
-  // 模板重载（栈上 FixedBuffer）应与缓冲区重载一致。
+  // Template overload (stack FixedBuffer) must match the buffer overload.
   {
     uint8_t data[4] = {0x01, 0x00, 0xFF, 0x02};
     const auto fixed = cyf::cobs::Encode<kMaxPayloadSize>(data, sizeof(data));
@@ -142,7 +142,7 @@ bool RunSuite() {
     }
   }
 
-  // 回调重载：输出应与缓冲区重载逐字节一致，并可通过 Decoder 还原。
+  // Callback overload must match the buffer overload byte for byte and decode back correctly.
   {
     const uint8_t data[5] = {0x01, 0x00, 0xFF, 0x02, 0x00};
     uint8_t via_buffer[kEncodedCapacity];
@@ -171,7 +171,7 @@ bool RunSuite() {
       }
     }
 
-    // write 为空指针时不得输出，也不得崩溃。
+    // A null write callback must produce no output and must not crash.
     {
       OutputBuffer untouched = {via_callback, sizeof(via_callback), 0};
       cyf::cobs::Encode(data, sizeof(data), nullptr, &untouched);
@@ -184,7 +184,7 @@ bool RunSuite() {
     }
   }
 
-  // 截断帧必须被丢弃：故意漏掉最后一个数据字节，再送分隔符。
+  // Truncated frames must be discarded: omit the last data byte, then send the delimiter.
   {
     const uint8_t data[3] = {0x11, 0x22, 0x33};
     const size_t n = cyf::cobs::Encode(data, sizeof(data), g_encoded, sizeof(g_encoded));
@@ -210,7 +210,7 @@ bool RunSuite() {
       CLOGE("FAIL truncated error code");
       ++failed;
     }
-    // 错误码应保持到显式 reset_error()，空闲分隔符不清除。
+    // Error persists until reset_error(); idle delimiters do not clear it.
     decoder.Decode(0);
     if (decoder.error() == cyf::cobs::ErrorCode::kTruncatedFrame) {
       ++passed;
@@ -227,12 +227,12 @@ bool RunSuite() {
     }
   }
 
-  // 载荷超过 MaxPayloadSize 应报 kBufferOverflow；随后的成功帧清除错误。
+  // Payload exceeding MaxPayloadSize reports kBufferOverflow; a later valid frame clears it.
   {
     const uint8_t data[3] = {0x11, 0x22, 0x33};
     uint8_t small_frame[8];
     const size_t n = cyf::cobs::Encode(data, sizeof(data), small_frame, sizeof(small_frame));
-    cyf::cobs::Decoder<2> decoder;  // 只能容纳 2 字节
+    cyf::cobs::Decoder<2> decoder;  // holds at most 2 bytes
     for (size_t i = 0; i < n; ++i) {
       decoder.Decode(small_frame[i]);
     }
@@ -261,14 +261,14 @@ bool RunSuite() {
     }
   }
 
-  // reset_error() 只清除错误码，不得丢弃进行中的帧。
+  // reset_error() clears the error without discarding a partial frame.
   {
     const uint8_t data[3] = {0x11, 0x22, 0x33};
     uint8_t buf[8];
     const size_t n = cyf::cobs::Encode(data, sizeof(data), buf, sizeof(buf));
     cyf::cobs::Decoder<kMaxPayloadSize> decoder;
     decoder.Decode(buf[0]);  // code byte
-    decoder.Decode(buf[1]);  // 第一个数据字节，帧进行中
+    decoder.Decode(buf[1]);  // first data byte, frame in progress
     decoder.reset_error();
     bool matched = false;
     for (size_t i = 2; i < n; ++i) {
@@ -285,7 +285,7 @@ bool RunSuite() {
     }
   }
 
-  // 连续两帧 + 空闲分隔符：解码器应逐帧输出，空分隔符不产生帧。
+  // Two back-to-back frames + idle delimiters: one frame per payload, none for idle delimiters.
   {
     const uint8_t a[3] = {0x01, 0x00, 0x02};
     const uint8_t b[1] = {0x00};
@@ -327,13 +327,13 @@ bool RunSuite() {
     }
   }
 
-  // === 错误传输：坏帧丢弃 + 下一正常帧可解析 ===
+  // === Corrupted streams: bad frames discarded, next valid frame decodes ===
   {
     const uint8_t good[3] = {0x11, 0x22, 0x33};
     uint8_t good_frame[8];
     const size_t good_len = cyf::cobs::Encode(good, sizeof(good), good_frame, sizeof(good_frame));
 
-    // 辅助：喂损坏字节流后喂正常帧，正常帧应恰好产出一帧且内容一致。
+    // Helper: feed corrupted bytes followed by a valid frame, which must decode exactly once.
     auto resync = [&](const uint8_t* bad, size_t bad_len, const char* name) {
       cyf::cobs::Decoder<32> decoder;
       for (size_t i = 0; i < bad_len; ++i) decoder.Decode(bad[i]);

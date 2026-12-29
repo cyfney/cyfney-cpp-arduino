@@ -7,7 +7,7 @@
 // the API from one task; for a two-core concurrency stress test see the
 // fifo_sync example.
 
-#include "cyf.h"  // Triggers Arduino IDE to locate cyfney-cpp and add src/ to include path, making "cyf/xxx.h" includes below resolvable
+#include "cyf.h"  // required first: Arduino locates cyfney-cpp through it, so the "cyf/..." headers below resolve
 #include "cyf/lockfree/spsc/fifo.h"
 #include "cyf/log.h"
 
@@ -37,8 +37,10 @@ void setup() {
   CLOGI("front() (next to pop): %u", (unsigned)g_fifo.front());
 
   uint8_t v = 0;
-  CLOGI("Pop(v) -> %d, v=%u", g_fifo.Pop(v), (unsigned)v);
-  CLOGI("Pop(v) -> %d, v=%u", g_fifo.Pop(v), (unsigned)v);
+  const bool popped_first = g_fifo.Pop(v);
+  CLOGI("Pop(v) -> %d, v=%u", popped_first, (unsigned)v);
+  const bool popped_second = g_fifo.Pop(v);
+  CLOGI("Pop(v) -> %d, v=%u", popped_second, (unsigned)v);
   CLOGI("empty() after popping both: %d", g_fifo.empty());
 
   // ----------------------------------------------------------

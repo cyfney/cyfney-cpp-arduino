@@ -1,7 +1,8 @@
-#include "cyf.h"  // Triggers Arduino IDE to locate cyfney-cpp and add src/ to include path, making "cyf/xxx.h" includes below resolvable
+#include "cyf.h"  // required first: Arduino locates cyfney-cpp through it, so the "cyf/..." headers below resolve
 #include "cyf/hysteresis_quantizer.h"
 #include "cyf/log.h"
 
+// (min_value, max_value, levels, divisor): range 0..100 into 10 levels (step 10); hysteresis = step / divisor = 10 / 2 = 5
 cyf::HysteresisQuantizer<int> g_hysteresis_quantizer(0, 100, 10, 2);
 
 void setup() {
@@ -14,6 +15,6 @@ void loop() {
   int input = random(0, 100);
   int pre_level = g_hysteresis_quantizer.level();
   int level = g_hysteresis_quantizer.Update(input);
-  CLOGI("intput: %d, pre_level: %d, level: %d", input, pre_level, level);
+  CLOGI("input: %d, pre_level: %d, level: %d", input, pre_level, level);
   delay(500);
 }

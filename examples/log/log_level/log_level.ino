@@ -24,7 +24,7 @@
 // #define CYF_LOG_LEVEL CYF_LOG_LEVEL_ERROR
 // #define CYF_LOG_LEVEL CYF_LOG_LEVEL_NONE
 
-#include "cyf.h"  // Triggers Arduino IDE to locate cyfney-cpp and add src/ to include path, making "cyf/xxx.h" includes below resolvable
+#include "cyf.h"  // required first: Arduino locates cyfney-cpp through it, so the "cyf/..." headers below resolve
 #include "cyf/log.h"
 
 void setup() {
@@ -35,11 +35,11 @@ void setup() {
 
   // --- Each level demonstrated ---
   // With CYF_LOG_LEVEL_DEBUG (4):
-  CLOGV("CLOGV: compiled out (requires VERBOSE)");  // ✂️ stripped
-  CLOGD("CLOGD: visible");                          // ✅ enabled
-  CLOGI("CLOGI: visible");                          // ✅ enabled
-  CLOGW("CLOGW: visible");                          // ✅ enabled
-  CLOGE("CLOGE: visible");                          // ✅ enabled
+  CLOGV("CLOGV: compiled out (requires VERBOSE)");  // stripped
+  CLOGD("CLOGD: visible");                          // enabled
+  CLOGI("CLOGI: visible");                          // enabled
+  CLOGW("CLOGW: visible");                          // enabled
+  CLOGE("CLOGE: visible");                          // enabled
 
   CLOGI("---");
   CLOGI("Tip: check the compiled binary size with different severity levels.");

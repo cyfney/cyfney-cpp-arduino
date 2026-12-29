@@ -19,7 +19,7 @@
 #include <list>
 #include <mutex>
 
-#include "cyf.h"  // Triggers Arduino IDE to locate cyfney-cpp and add src/ to include path, making "cyf/xxx.h" includes below resolvable
+#include "cyf.h"  // required first: Arduino locates cyfney-cpp through it, so the "cyf/..." headers below resolve
 #include "cyf/lockfree/spsc/fifo.h"
 #include "cyf/log.h"
 
@@ -69,8 +69,7 @@ void ProducerTask(void* /*arg*/) {
     } else {
       ++g_full_waits;
       // Sleep WITHOUT holding the mutex, then undo the speculative record.
-      // Sleeping under the lock starves the consumer and loop() (it froze the
-      // whole test on device; confirmed by a PC stress-test replica).
+      // Sleeping under the lock starves the consumer and loop().
       vTaskDelay(RandomDelay(rand));
       std::lock_guard<std::mutex> lock(g_data_mutex);
       g_written.pop_back();  // undo the speculative record

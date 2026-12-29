@@ -1,4 +1,4 @@
-#include "cyf.h"  // Triggers Arduino IDE to locate cyfney-cpp and add src/ to include path, making "cyf/xxx.h" includes below resolvable
+#include "cyf.h"  // required first: Arduino locates cyfney-cpp through it, so the "cyf/..." headers below resolve
 #include "cyf/array.h"
 #include "cyf/log.h"
 
@@ -16,7 +16,7 @@ void setup() {
 
   samples.Fill(0);    // element-wise reset, O(N)
   samples[2] = 42;    // operator[]: no bounds check
-  samples.at(3) = 7;  // at(): assert(pos < N), no exception
+  samples.at(3) = 7;  // at(): caller must ensure pos < N
 
   CLOGI("size=%u", (unsigned)samples.size());
   CLOGI("sum=%d", sum);

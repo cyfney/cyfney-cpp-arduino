@@ -1,4 +1,4 @@
-#include "cyf.h"  // Triggers Arduino IDE to locate cyfney-cpp and add src/ to include path, making "cyf/xxx.h" includes below resolvable
+#include "cyf.h"  // required first: Arduino locates cyfney-cpp through it, so the "cyf/..." headers below resolve
 #include "cyf/log.h"
 #include "cyf/robust_frame.h"
 
@@ -36,8 +36,7 @@ void loop() {
   auto frame = cyf::robust_frame::Encode<kMaxPayloadSize>(data, data_length);
   if (frame.size() == 0) {
     CLOGE("Error: encode failed");
-    while (true)
-      ;
+    while (true);
   }
   size_t index = 0;
   bool got_decoded_data = false;
@@ -48,36 +47,31 @@ void loop() {
     if (decoded_data.data() != nullptr) {
       if (got_decoded_data) {
         CLOGE("Error: got decoded data twice");
-        while (true)
-          ;
+        while (true);
       }
 
       got_decoded_data = true;
 
       if (decoded_data.length() != data_length) {
         CLOGE("Error: data length mismatch");
-        while (true)
-          ;
+        while (true);
       }
 
       if (0 != memcmp(data, decoded_data.data(), decoded_data.length())) {
         CLOGE("Error: data mismatch");
-        while (true)
-          ;
+        while (true);
       }
     }
   }
 
   if (index != frame.size()) {
     CLOGE("Error: incomplete frame");
-    while (true)
-      ;
+    while (true);
   }
 
   if (!got_decoded_data) {
     CLOGE("Error: no decoded data");
-    while (true)
-      ;
+    while (true);
   }
 
   CLOGI("Success");
